@@ -76,8 +76,17 @@ pub struct SortSpec {
     pub then: [Option<SortKey>; MAX_SORT_KEYS - 1],
     /// The list is grouped by its date column (#286): with folders kept apart, they still go into
     /// the section of their date, as in File Explorer, so the sections come first and the folder
-    /// block applies within each. `None` when not grouping by a date.
-    pub sections: Option<DayBuckets>,
+    /// block applies within each. Explicit type grouping is independent of the sort column.
+    pub sections: Option<SectionOrder>,
+}
+
+/// The outer order of contiguous groups, separate from the user's inner sort keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SectionOrder {
+    /// Date buckets for the legacy group-by-sort mode.
+    Date(DayBuckets),
+    /// Type labels in ascending order, independent of the inner sort direction.
+    Type,
 }
 
 /// The day the date sections (today, yesterday, ..., years) are counted from: the local day
@@ -190,10 +199,21 @@ impl SortSpec {
     /// the primary column, which is a date, with folders kept apart (mixed, they already do).
     #[must_use]
     pub fn date_sections(&self) -> Option<DayBuckets> {
-        self.sections.filter(|_| {
-            self.folders_apart()
-                && matches!(self.column, SortColumn::Modified | SortColumn::Created)
-        })
+        match self.sections {
+            Some(SectionOrder::Date(days))
+                if self.folders_apart()
+                    && matches!(self.column, SortColumn::Modified | SortColumn::Created) =>
+            {
+                Some(days)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the outer order is by the displayed file type.
+    #[must_use]
+    pub const fn type_sections(&self) -> bool {
+        matches!(self.sections, Some(SectionOrder::Type))
     }
 
     /// All keys in order, the primary first.
@@ -335,6 +355,12 @@ impl SortSpec {
                     };
                 }
                 _ => {}
+            }
+        }
+        if self.type_sections() {
+            let ord = type_cmp(a, b, types);
+            if ord != Ordering::Equal {
+                return ord;
             }
         }
         let ord = column_cmp(self.column, a, b, (sizes, pixels), types);
@@ -536,7 +562,7 @@ impl TypeKeys {
     /// needed). Takes one text per distinct extension.
     pub fn for_entries<'a>(spec: &SortSpec, entries: impl IntoIterator<Item = &'a Entry>) -> Self {
         let mut keys = HashMap::new();
-        if spec.uses(SortColumn::Type) {
+        if spec.type_sections() || spec.uses(SortColumn::Type) {
             for e in entries {
                 let id = type_id(e);
                 if !keys.contains_key(id) {
@@ -997,6 +1023,37 @@ mod tests {
 
     /// The sections follow time: every later day is in the same section or a later one.
     #[test]
+    fn type_sections_keep_the_inner_sort_independent() {
+        let f = |name: &str, size| Entry::new(name, EntryKind::File, size, None, 0);
+        let entries = vec![f("a.png", 1), f("b.txt", 4), f("c.png", 3), f("d.txt", 2)];
+        let plain = SortSpec::by(SortColumn::Name, true, true);
+        let grouped = SortSpec {
+            sections: Some(SectionOrder::Type),
+            ..plain
+        };
+        let names_in = |spec: SortSpec| {
+            let mut out = entries.clone();
+            spec.sort(&mut out);
+            out.iter().map(|e| e.name.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(names_in(plain), ["a.png", "b.txt", "c.png", "d.txt"]);
+        let by_name = names_in(grouped);
+        let png = by_name.iter().position(|n| *n == "a.png").unwrap();
+        assert_eq!(by_name[png + 1], "c.png");
+        let txt = by_name.iter().position(|n| *n == "b.txt").unwrap();
+        assert_eq!(by_name[txt + 1], "d.txt");
+        let by_size = names_in(SortSpec {
+            column: SortColumn::Size,
+            ascending: false,
+            ..grouped
+        });
+        assert_eq!(by_size[png], "c.png");
+        assert_eq!(by_size[png + 1], "a.png");
+        assert_eq!(by_size[txt], "b.txt");
+        assert_eq!(by_size[txt + 1], "d.txt");
+    }
+
+    #[test]
     fn date_sections_run_in_time_order() {
         use std::time::{Duration, UNIX_EPOCH};
         // 2026-11-10 is a Tuesday.
@@ -1052,7 +1109,7 @@ mod tests {
         };
         let newest = SortSpec::by(SortColumn::Modified, false, false);
         let grouped = SortSpec {
-            sections: Some(days),
+            sections: Some(SectionOrder::Date(days)),
             ..newest
         };
         // Before files.
@@ -1120,7 +1177,7 @@ mod tests {
         // By name, or with folders and files together, the sections change nothing.
         for spec in [
             SortSpec {
-                sections: Some(days),
+                sections: Some(SectionOrder::Date(days)),
                 ..SortSpec::default()
             },
             SortSpec {

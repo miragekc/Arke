@@ -54,7 +54,9 @@ impl Explorer {
         let grouped = self.display.group_rows
             && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos);
         let spec = SortSpec {
-            sections: grouped.then(|| groups::day_buckets(self.services.shell.as_ref())),
+            sections: grouped.then(|| {
+                arke_core::sort::SectionOrder::Date(groups::day_buckets(self.services.shell.as_ref()))
+            }),
             ..self.sort
         };
         if spec.date_sections().is_some() {
