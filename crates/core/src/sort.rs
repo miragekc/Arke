@@ -74,9 +74,8 @@ pub struct SortSpec {
     /// front: a `None` is never followed by a key. A fixed array keeps the spec `Copy` and the
     /// comparison free of allocation.
     pub then: [Option<SortKey>; MAX_SORT_KEYS - 1],
-    /// The list is grouped by its date column (#286): with folders kept apart, they still go into
-    /// the section of their date, as in File Explorer, so the sections come first and the folder
-    /// block applies within each. Explicit type grouping is independent of the sort column.
+    /// The outer grouping order, if any. Legacy date grouping puts folders into their date
+    /// section (#286). Explicit type grouping keeps each displayed file type contiguous.
     pub sections: Option<SectionOrder>,
 }
 
@@ -590,6 +589,7 @@ impl TypeKeys {
             (Some(x), Some(y)) => x.cmp(y).then_with(|| natural_cmp(&a.text, &b.text)),
             _ => natural_cmp(&a.text, &b.text),
         }
+        .then_with(|| a.text.cmp(&b.text))
     }
 }
 

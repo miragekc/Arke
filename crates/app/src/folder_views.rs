@@ -40,9 +40,12 @@ const FILE_VERSION: u32 = 1;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum GroupBy {
+    /// Follow the existing global group-by-sort switch.
     #[default]
     Inherit,
+    /// Keep this folder flat, even when the global switch is on.
     None,
+    /// Group by displayed file type, independently of sorting.
     Type,
 }
 

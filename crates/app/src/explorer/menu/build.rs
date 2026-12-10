@@ -394,8 +394,7 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Background menu "View" submenu: the three layouts, the current one checked, as in
-    /// Explorer's and Files' menus.
+    /// Background menu "View": layouts and the independent type grouping submenu.
     fn view_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let mode = self.view_mode;
@@ -603,7 +602,7 @@ impl Explorer {
                     C::Undo,
                 ),
                 MenuEntry::Separator,
-                // Icon size, grouping and the other view switches are in the view options flyout.
+                // Other view switches and icon size remain in the view options flyout.
                 self.view_submenu(),
             ];
             // Search results keep their own order (relevance, or their headers).

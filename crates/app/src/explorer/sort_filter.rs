@@ -47,8 +47,8 @@ impl Explorer {
         self.remember_folder_view(cx);
     }
 
-    /// The order the list is kept in: the chosen sort, plus the date sections while the list is
-    /// grouped by a date with folders kept apart, so folders go into their date's section (#286).
+    /// The order of the folder listing: the chosen inner sort, plus independent type sections
+    /// or the legacy date sections. Search results have their own order.
     pub(crate) fn list_sort(&self) -> SortSpec {
         // The photo wall has no sections: its timeline runs over the list instead (#289).
         use arke_core::sort::SectionOrder;
@@ -56,11 +56,9 @@ impl Explorer {
             Some(SectionOrder::Type)
         } else if self.group_by == crate::folder_views::GroupBy::Inherit
             && self.display.group_rows
-            && self.grouping_supported()
+            && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos)
         {
-            Some(SectionOrder::Date(groups::day_buckets(
-                self.services.shell.as_ref(),
-            )))
+            Some(SectionOrder::Date(groups::day_buckets(self.services.shell.as_ref())))
         } else {
             None
         };
