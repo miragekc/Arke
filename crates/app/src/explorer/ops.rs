@@ -1927,7 +1927,7 @@ impl Explorer {
         } else {
             Vec::new()
         };
-        self.start_rename(name, window, cx);
+        self.start_rename_as(name, false, batch.is_empty(), window, cx);
         if let Some(renaming) = self.renaming.as_mut() {
             renaming.batch = batch;
         }
@@ -1939,7 +1939,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.start_rename_as(name, false, window, cx);
+        self.start_rename_as(name, false, false, window, cx);
     }
 
     /// `fresh`: a file just made by "New file…": the whole name is selected, extension and all.
@@ -1947,6 +1947,7 @@ impl Explorer {
         &mut self,
         name: Arc<str>,
         fresh: bool,
+        select_extension: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1972,6 +1973,15 @@ impl Explorer {
         };
         let range = if fresh || entry.shown.is_some() || hide {
             0..stem.len()
+        } else if select_extension && !entry.is_dir_like() {
+            // Explicit single-file rename (F2 or the menu): select the last extension
+            // without the dot. Files without an extension still select the whole name.
+            let (base, ext) = arke_core::path::split_hidden_extension(leaf);
+            if ext.len() > 1 {
+                base.len() + 1..leaf.len()
+            } else {
+                0..leaf.len()
+            }
         } else {
             arke_core::path::rename_selection(leaf, entry.is_dir_like())
         };
@@ -2598,7 +2608,7 @@ impl Explorer {
             .is_some_and(|v| v.iter().any(|e| e.name == name))
         {
             self.awaited.rename_when_appears = None;
-            self.start_rename_as(name, fresh, window, cx);
+            self.start_rename_as(name, fresh, false, window, cx);
         }
     }
 

@@ -90,8 +90,10 @@ fn rename_box_edit_menu(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end f2");
     let input = rename_input(&view, cx);
     cx.run_until_parked();
-    // The stem "report" is selected.
-    assert_eq!(input.read_with(cx, |i, _| i.selection()), 0..6);
+    // The suffix is selected on F2. Explicitly select the stem for the edit-menu checks.
+    assert_eq!(input.read_with(cx, |i, _| i.selection()), 7..11);
+    input.update(cx, |input, cx| input.select_range(0..6, cx));
+    cx.run_until_parked();
 
     // Inside the selection: it stays. Nothing to undo yet, nothing on the clipboard.
     right_click_at(&input, 3, cx);
@@ -793,7 +795,7 @@ fn ctrl_shift_v_pastes_in_text_boxes(cx: &mut TestAppContext) {
     let rename = rename_input(&view, cx);
     cx.run_until_parked();
     cx.simulate_keystrokes("ctrl-shift-v");
-    assert_eq!(text(&rename, cx), "XY.docx");
+    assert_eq!(text(&rename, cx), "report.XY");
 }
 
 /// In the file list Ctrl+Shift+V is still unbound: it does not paste files.

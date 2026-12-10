@@ -552,8 +552,8 @@ fn recycling_offers_undo_on_the_notice_and_in_the_progress_center(cx: &mut TestA
     );
 
     // Something newer happens: the notice's Undo still puts back the recycled file.
-    cx.simulate_keystrokes("f2");
-    cx.simulate_input("c");
+    cx.simulate_keystrokes("f2 ctrl-a");
+    cx.simulate_input("c.txt");
     cx.simulate_keystrokes("enter");
     wait_shell("rename", || shell.ops().len() == 2);
     wait_until(cx, &view, "rename recorded", |v| v.running.count() == 0);
@@ -624,9 +624,9 @@ fn asks_before_recycling_and_before_changing_extensions(cx: &mut TestAppContext)
     assert!(view.update(cx, |v, _| v.confirm_title().is_none()));
 
     // Changing the extension asks first; Esc keeps it.
-    // F2 selects only the stem; select all before typing to change the extension.
-    cx.simulate_keystrokes("home f2 ctrl-a");
-    cx.simulate_input("report.pdf");
+    // F2 selects the extension; typing changes only that suffix.
+    cx.simulate_keystrokes("home f2");
+    cx.simulate_input("pdf");
     cx.simulate_keystrokes("enter");
     view.update(cx, |v, _| {
         assert_eq!(
