@@ -335,8 +335,8 @@ fn other_failures_offer_no_administrator(cx: &mut TestAppContext) {
 fn a_refused_rename_asks_in_a_dialog(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &[]);
     let jobs_before = cx.update(|_, cx| OpCenter::jobs(cx).len());
-    cx.simulate_keystrokes("home f2");
-    cx.simulate_input("unlocked");
+    cx.simulate_keystrokes("home f2 ctrl-a");
+    cx.simulate_input("unlocked.dll");
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "asks", |v| v.confirm_title().is_some());
     view.update(cx, |v, _| {
@@ -388,8 +388,8 @@ fn a_refused_rename_asks_in_a_dialog(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_rename_dialog_ignores_a_click_outside(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &[]);
-    cx.simulate_keystrokes("home f2");
-    cx.simulate_input("unlocked");
+    cx.simulate_keystrokes("home f2 ctrl-a");
+    cx.simulate_input("unlocked.dll");
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "asks", |v| v.confirm_title().is_some());
     cx.run_until_parked();

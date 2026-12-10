@@ -49,11 +49,11 @@ fn inline_rename_validates_names(cx: &mut TestAppContext) {
     });
     assert!(shell.ops().is_empty());
 
-    // Only the stem is selected by default, so typing replaces the stem and keeps the extension.
+    // F2 selects the suffix; select the whole name to change the stem instead.
     cx.simulate_keystrokes("escape");
     assert!(view.update(cx, |v, _| v.renaming.is_none()));
-    cx.simulate_keystrokes("f2");
-    cx.simulate_input("summary");
+    cx.simulate_keystrokes("f2 ctrl-a");
+    cx.simulate_input("summary.docx");
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "rename done", |v| {
         names(v).contains(&"summary.docx".to_string())
@@ -91,7 +91,8 @@ fn tab_in_the_rename_box_moves_to_the_next_item(cx: &mut TestAppContext) {
         view.update(cx, |v, _| renaming(v)).as_deref(),
         Some("a.txt")
     );
-    cx.simulate_input("a2");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("a2.txt");
     cx.simulate_keystrokes("tab");
     view.update(cx, |v, _| {
         assert_eq!(renaming(v).as_deref(), Some("b.txt"));
@@ -543,7 +544,8 @@ fn clicking_another_item_while_renaming_selects_it(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("f2");
     cx.run_until_parked();
     assert_eq!(renaming(&view, cx).as_deref(), Some("report.docx"));
-    cx.simulate_input("notes");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("notes.docx");
     cx.simulate_click(a, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
@@ -678,7 +680,71 @@ fn rename_box_holds_the_whole_name_when_extensions_are_shown(cx: &mut TestAppCon
         let renaming = v.renaming.as_ref().expect("renaming");
         assert_eq!(renaming.input.read(cx).text(), "report.docx");
         assert_eq!(renaming.hidden_ext, "");
+        assert_eq!(renaming.input.read(cx).selection(), 7..11);
     });
+    cx.simulate_input("pdf");
+    cx.simulate_keystrokes("enter");
+    view.update(cx, |v, _| {
+        assert_eq!(
+            v.confirm_title().as_deref(),
+            Some(&*t!("confirm.ext_title"))
+        );
+    });
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "extension changed", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: PathBuf::from(r"C:\x\report.docx"),
+            new_name: "report.pdf".into(),
+        }]
+    );
+}
+
+/// F2 selects the last suffix by byte range, leaving dotted folders and extensionless names whole.
+#[gpui::test]
+fn f2_selects_only_the_final_extension(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = extension_setup(
+        cx,
+        &shell,
+        true,
+        vec![
+            dir("photos.v2"),
+            file(".gitignore", 1),
+            file("README", 1),
+            file("archive.tar.gz", 1),
+            file("報告.docx", 1),
+        ],
+    );
+    // Select each entry by its actual row, rather than relying on locale-specific name ordering.
+    for (name, selected) in [
+        ("photos.v2", "photos.v2"),
+        (".gitignore", ".gitignore"),
+        ("README", "README"),
+        ("archive.tar.gz", "gz"),
+        ("報告.docx", "docx"),
+    ] {
+        let ix = view.update(cx, |v, _| {
+            v.view()
+                .unwrap()
+                .iter()
+                .position(|e| e.name.as_ref() == name)
+                .unwrap()
+        });
+        cx.simulate_keystrokes("home");
+        for _ in 0..ix {
+            cx.simulate_keystrokes("down");
+        }
+        cx.simulate_keystrokes("f2");
+        view.update(cx, |v, cx| {
+            let input = v.renaming.as_ref().unwrap().input.read(cx);
+            assert_eq!(input.text(), name);
+            assert_eq!(&input.text()[input.selection()], selected);
+        });
+        cx.simulate_keystrokes("escape");
+    }
+    assert!(shell.ops().is_empty());
 }
 
 /// Folders and files without an extension have nothing to hide.
