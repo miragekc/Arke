@@ -743,7 +743,10 @@ fn type_grouping_from_the_view_menu(cx: &mut TestAppContext) {
             .open
             .as_ref()
             .map(|m| m.labels_at(2))),
-        Some(vec![t!("menu.group_none").into_owned(), t!("col.type").into_owned()])
+        Some(vec![
+            t!("menu.group_none").into_owned(),
+            t!("col.type").into_owned()
+        ])
     );
     assert_eq!(
         view.update(cx, |v, _| v

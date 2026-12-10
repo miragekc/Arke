@@ -58,7 +58,9 @@ impl Explorer {
             && self.display.group_rows
             && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos)
         {
-            Some(SectionOrder::Date(groups::day_buckets(self.services.shell.as_ref())))
+            Some(SectionOrder::Date(groups::day_buckets(
+                self.services.shell.as_ref(),
+            )))
         } else {
             None
         };
