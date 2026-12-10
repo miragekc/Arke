@@ -158,7 +158,7 @@ pub use search::{SearchHit, SearchResults, SearchService};
 pub use selection::Selection;
 pub use service::{DirService, Gen, IoEvent, ListOptions, ListTiming};
 pub use sort::{
-    DateSection, DayBuckets, SearchColumn, SearchSort, SortColumn, SortKey, SortSpec,
+    DateSection, DayBuckets, SearchColumn, SearchSort, SectionOrder, SortColumn, SortKey, SortSpec,
     sort_search_hits,
 };
 pub use typeahead::TypeAhead;

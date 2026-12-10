@@ -709,3 +709,107 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
     let (_, offset) = panel(cx);
     assert!(offset < px(0.), "scrolled down to the last row: {offset:?}");
 }
+
+/// The background View menu offers only None and Type. Its real keyboard path turns grouping on,
+/// and changing the sort orders the items inside each group instead of changing the group basis.
+#[gpui::test]
+fn type_grouping_from_the_view_menu(cx: &mut TestAppContext) {
+    use crate::explorer::groups::{Row, Slot};
+
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\grouped",
+        vec![
+            file("a.png", 1),
+            file("b.txt", 4),
+            file("c.png", 3),
+            file("d.txt", 2),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\grouped");
+    wait_until(cx, &view, "load", loaded(r"C:\grouped"));
+
+    let open_group_menu = |cx: &mut VisualTestContext| {
+        right_click(&view, cx, None);
+        super::popup_menus::highlight_row(cx, &t!("menu.view"));
+        cx.simulate_keystrokes("right");
+        super::popup_menus::highlight_row(cx, &t!("menu.group_by"));
+        cx.simulate_keystrokes("right");
+    };
+    open_group_menu(cx);
+    assert_eq!(
+        view.update(cx, |v, _| v
+            .context_menu
+            .open
+            .as_ref()
+            .map(|m| m.labels_at(2))),
+        Some(vec![
+            t!("menu.group_none").into_owned(),
+            t!("col.type").into_owned()
+        ])
+    );
+    assert_eq!(
+        view.update(cx, |v, _| v
+            .context_menu
+            .open
+            .as_ref()
+            .map(|m| m.checked_labels_at(2))),
+        Some(vec![t!("menu.group_none").into_owned()])
+    );
+    super::popup_menus::highlight_row(cx, &t!("col.type"));
+    cx.simulate_keystrokes("enter");
+    let two_groups = |v: &Explorer| {
+        v.groups().is_some_and(|g| {
+            g.rows
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Header { count, .. } => Some(*count),
+                    Row::Item(_) => None,
+                })
+                .eq([2, 2])
+        })
+    };
+    wait_until(cx, &view, "two type groups", two_groups);
+    let adjacent = |v: &Explorer, first: &str, second: &str| {
+        names(v).windows(2).any(|w| w[0] == first && w[1] == second)
+    };
+    view.update(cx, |v, _| {
+        assert_eq!(v.sort.column, SortColumn::Name);
+        assert!(adjacent(v, "a.png", "c.png"));
+        assert!(adjacent(v, "b.txt", "d.txt"));
+    });
+    view.update(cx, |v, cx| {
+        v.set_sort(SortSpec::by(SortColumn::Size, false, false), cx);
+    });
+    wait_until(cx, &view, "size order within the same types", |v| {
+        two_groups(v) && adjacent(v, "c.png", "a.png") && adjacent(v, "b.txt", "d.txt")
+    });
+
+    cx.dispatch_action(crate::explorer::ViewIcons);
+    wait_until(cx, &view, "two type groups in Icons", |v| {
+        v.grid_groups().is_some_and(|g| {
+            g.slots
+                .iter()
+                .filter_map(|s| match s {
+                    Slot::Header { count, .. } => Some(*count),
+                    Slot::Row(..) => None,
+                })
+                .eq([2, 2])
+        })
+    });
+    open_group_menu(cx);
+    assert_eq!(
+        view.update(cx, |v, _| v
+            .context_menu
+            .open
+            .as_ref()
+            .map(|m| m.checked_labels_at(2))),
+        Some(vec![t!("col.type").into_owned()])
+    );
+    super::popup_menus::highlight_row(cx, &t!("menu.group_none"));
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "flat size order restored", |v| {
+        v.grid_groups().is_none() && names(v) == ["b.txt", "c.png", "d.txt", "a.png"]
+    });
+    assert_eq!(view.update(cx, |v, _| v.sort.column), SortColumn::Size);
+}

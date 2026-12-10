@@ -146,6 +146,14 @@ impl Explorer {
             C::ViewIcons => self.show_icons(cx),
             C::ViewColumns => self.view_columns(&crate::explorer::ViewColumns, window, cx),
             C::ViewPhotos => self.view_photos(&crate::explorer::ViewPhotos, window, cx),
+            C::GroupByType(on) => self.set_group_by(
+                if on {
+                    crate::folder_views::GroupBy::Type
+                } else {
+                    crate::folder_views::GroupBy::None
+                },
+                cx,
+            ),
             C::SortBy(column) => self.pick_sort_column(column, cx),
             C::SortDirection(ascending) => self.pick_sort_direction(ascending, cx),
             C::CopyPath => self.copy_paths(&targets),

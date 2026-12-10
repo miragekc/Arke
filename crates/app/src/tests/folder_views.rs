@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::explorer::ViewMode;
-use crate::folder_views::{FolderView, FolderViewStore, MAX_FOLDERS};
+use crate::folder_views::{FolderView, FolderViewStore, GroupBy, MAX_FOLDERS};
 use crate::settings::SettingsStore;
 
 fn view_mode(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> ViewMode {
@@ -60,6 +60,7 @@ fn view_and_sort_are_remembered_per_folder(cx: &mut TestAppContext) {
     assert_eq!(
         remembered(cx, r"C:\a"),
         Some(FolderView {
+            group_by: GroupBy::Inherit,
             view: ViewMode::Icons,
             icons: crate::explorer::IconSize::LARGE,
             column: SortColumn::Size,
@@ -265,6 +266,7 @@ fn oldest_folder_is_forgotten_past_the_cap(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-2");
     go(&view, cx, r"C:\b");
     let icons = FolderView {
+        group_by: GroupBy::Inherit,
         view: ViewMode::Icons,
         icons: crate::explorer::IconSize::LARGE,
         column: SortColumn::Name,
@@ -297,6 +299,7 @@ fn folders_match_regardless_of_case_and_trailing_separators(cx: &mut TestAppCont
 
     // Recorded under an odd spelling, applied to the real one
     let columns = FolderView {
+        group_by: GroupBy::Inherit,
         view: ViewMode::Columns,
         icons: crate::explorer::IconSize::LARGE,
         column: SortColumn::Type,
@@ -524,4 +527,34 @@ fn downloads_default_applies_when_the_places_arrive(cx: &mut TestAppContext) {
     wait_until(cx, &view, "newest first", |v| {
         v.sort.column == SortColumn::Modified && !v.sort.ascending
     });
+}
+
+/// Grouping belongs to the folder, not to every tab, and doesn't overwrite its selected sort.
+#[gpui::test]
+fn type_grouping_follows_the_folder(cx: &mut TestAppContext) {
+    let (view, cx) = setup(cx, two_folders(), Arc::default(), r"C:\a");
+    wait_until(cx, &view, "load a", loaded(r"C:\a"));
+    view.update(cx, |v, cx| {
+        v.set_sort(by_size_descending(), cx);
+        v.set_group_by(GroupBy::Type, cx);
+    });
+    assert_eq!(
+        remembered(cx, r"C:\a").map(|v| v.group_by),
+        Some(GroupBy::Type)
+    );
+    go(&view, cx, r"C:\b");
+    assert_eq!(view.update(cx, |v, _| v.group_column()), None);
+    view.update(cx, |v, cx| v.set_group_by(GroupBy::None, cx));
+    go(&view, cx, r"C:\a");
+    assert_eq!(
+        view.update(cx, |v, _| v.group_column()),
+        Some(SortColumn::Type)
+    );
+    assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
+    go(&view, cx, r"C:\b");
+    assert_eq!(view.update(cx, |v, _| v.group_column()), None);
+    assert_eq!(
+        remembered(cx, r"C:\b").map(|v| v.group_by),
+        Some(GroupBy::None)
+    );
 }

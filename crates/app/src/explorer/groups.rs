@@ -5,8 +5,8 @@
 //!   Size uses the same buckets as Windows. Name groups by first letter. Folders kept apart (first
 //!   when ascending, last when descending, or always first) get their own section; sorted by a
 //!   date, or mixed with files, folders go into the section of their date like any file.
-//! - Grouping by the sort column means sections are already contiguous, so one linear pass is
-//!   enough (a few ms for tens of thousands of items). Cached by (list, sort, today).
+//! - The listing order makes sections contiguous (including independent type sections), so one
+//!   linear pass is enough. Cached by (list, grouping column, today).
 //! - Rows mix headers and items. Selection, cursor and keyboard only see items; rows are
 //!   converted only for scrolling and marquee selection. Clicking a header selects its section.
 //! - A section can be collapsed (#287, chevron or double-click on the header): it keeps its header
@@ -32,6 +32,7 @@ use rust_i18n::t;
 use super::{Explorer, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::folder_views::GroupBy;
 use crate::press_guard::is_double_click;
 use crate::theme;
 
@@ -410,7 +411,8 @@ fn build(
         let nested = depth(ix) > 0 && current.is_some();
         if !nested {
             let group = group_of(entry, column, folders_apart, today);
-            if current.as_deref() != Some(group.as_str()) {
+            let key = (column == SortColumn::Type).then(|| group.to_lowercase());
+            if current.as_deref() != Some(key.as_deref().unwrap_or(&group)) {
                 header_at = rows.len();
                 let label = SharedString::from(group.clone());
                 hide = collapsed.contains(&label);
@@ -421,7 +423,7 @@ fn build(
                     span: 0,
                     collapsed: hide,
                 });
-                current = Some(group);
+                current = Some(key.unwrap_or(group));
             }
         }
         if let Some(Row::Header { count, span, .. }) = rows.get_mut(header_at) {
@@ -454,6 +456,50 @@ fn hidden_ranges(rows: &[Row]) -> Vec<Range<usize>> {
 }
 
 impl Explorer {
+    /// Details and icons have section layouts; the photo wall and search keep their own order.
+    pub(super) fn grouping_supported(&self) -> bool {
+        !self.search.mode && matches!(self.view_mode, ViewMode::Details | ViewMode::Icons)
+    }
+
+    /// The chosen grouping, including the legacy global switch for folders without an override.
+    pub(crate) fn group_column(&self) -> Option<SortColumn> {
+        match self.group_by {
+            GroupBy::None => None,
+            GroupBy::Type => Some(SortColumn::Type),
+            GroupBy::Inherit => self.display.group_rows.then_some(self.sort.column),
+        }
+    }
+
+    /// Whether the listing needs an independent outer type order.
+    pub(super) fn type_grouping(&self) -> bool {
+        self.group_by == GroupBy::Type
+            && matches!(self.view_mode, ViewMode::Details | ViewMode::Icons)
+    }
+
+    /// Avoid laying type headers over the old order while an asynchronous re-sort is pending.
+    fn group_layout_column(&self) -> Option<SortColumn> {
+        if self.type_grouping()
+            && (!self.model.as_ref()?.sorted_by.type_sections()
+                || self.resort.type_names != Some(arke_core::format::type_names_version()))
+        {
+            return None;
+        }
+        self.group_column()
+    }
+
+    /// Changes just this folder's grouping, never its selected sort.
+    pub(crate) fn set_group_by(&mut self, group_by: GroupBy, cx: &mut Context<Self>) {
+        if !self.grouping_supported() || self.group_by == group_by {
+            return;
+        }
+        self.group_by = group_by;
+        self.reset_collapsed_groups();
+        self.sections.cache.clear();
+        self.ensure_sorted(cx);
+        self.remember_folder_view(cx);
+        cx.notify();
+    }
+
     /// What the sections are counted from: the day the list was sorted for, when it is sorted
     /// into date sections (#286, folders go into them then; labels from that same day keep the
     /// sections whole until it is sorted again), otherwise today. And whether folders form a
@@ -472,21 +518,21 @@ impl Explorer {
     /// Whether to group: setting on, details view, not search results or column view. Expanded
     /// folders keep their items under themselves, in the folder's section (#279).
     pub(super) fn grouping(&self) -> bool {
-        self.display.group_rows
+        self.grouping_supported()
             && self.view_mode == ViewMode::Details
-            && !self.search.mode
-            && !self.columns_active()
+            && self.group_layout_column().is_some()
     }
 
     /// Grouped grid layout, or `None` when not grouping.
     pub(crate) fn grid_groups(&self) -> Option<Rc<GridGroups>> {
-        if !(self.display.group_rows && self.view_mode == ViewMode::Icons && !self.search.mode) {
+        if !self.grouping_supported() || self.view_mode != ViewMode::Icons {
             return None;
         }
+        let column = self.group_layout_column()?;
         let view = self.view()?;
         let (today, folders_apart) = self.section_basis()?;
         let cols = self.measured.grid_cols.max(1);
-        let key = (self.sort.column, folders_apart, today.day, cols);
+        let key = (column, folders_apart, today.day, cols);
         if let Some(cached) = self
             .sections
             .cache
@@ -500,11 +546,15 @@ impl Explorer {
         let (rows, _) = build(
             &view,
             |_| 0,
-            self.sort.column,
+            column,
             folders_apart,
             today,
             &self.sections.collapsed,
         );
+        // If Windows supplied new type labels while building, wait for the new sorted snapshot.
+        if self.group_layout_column() != Some(column) {
+            return None;
+        }
         let grid = Rc::new(GridGroups::new(ListOf::new(&view), key, &rows, cols));
         *self.sections.cache.1.borrow_mut() = Some(Rc::clone(&grid));
         Some(grid)
@@ -585,7 +635,8 @@ impl Explorer {
         }
         let view = self.view()?;
         let (today, folders_apart) = self.section_basis()?;
-        let key = (self.sort.column, folders_apart, today.day);
+        let column = self.group_layout_column()?;
+        let key = (column, folders_apart, today.day);
         if let Some(cached) = self
             .sections
             .cache
@@ -609,11 +660,14 @@ impl Explorer {
         let (rows, row_of) = build(
             &view,
             depth,
-            self.sort.column,
+            column,
             folders_apart,
             today,
             &self.sections.collapsed,
         );
+        if self.group_layout_column() != Some(column) {
+            return None;
+        }
         let hidden = hidden_ranges(&rows);
         let groups = Rc::new(Groups {
             list: ListOf::new(&view),
