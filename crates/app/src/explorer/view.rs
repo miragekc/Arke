@@ -211,7 +211,7 @@ impl Explorer {
         self.on_frame(window, cx);
         self.follow_localized(cx);
         // Windows' type names arrive after the first sort: order by what the column shows.
-        if self.sort.uses(SortColumn::Type)
+        if (self.type_grouping() || self.sort.uses(SortColumn::Type))
             && self.resort.type_names != Some(arke_core::format::type_names_version())
         {
             self.ensure_sorted(cx);

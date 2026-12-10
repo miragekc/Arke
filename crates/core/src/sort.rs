@@ -338,7 +338,7 @@ impl SortSpec {
             }
         }
         if self.folders_apart() {
-            let lead = self.folders_lead();
+            let lead = self.type_sections() || self.folders_lead();
             match (a.is_dir_like(), b.is_dir_like()) {
                 (true, false) => {
                     return if lead {

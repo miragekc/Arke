@@ -401,41 +401,77 @@ impl Explorer {
         let mode = self.view_mode;
         let label = t!("menu.view");
         let access = own_access("view", &label, None);
+        let mut children = vec![
+            checked_item(
+                lab("view_details", t!("menu.view_details")),
+                Some("Ctrl+Shift+6"),
+                C::ViewDetails,
+                mode == ViewMode::Details,
+            ),
+            checked_item(
+                lab("view_icons", t!("view.icons")),
+                None,
+                C::ViewIcons,
+                mode == ViewMode::Icons,
+            ),
+            checked_item(
+                lab("view_columns", t!("settings.view_columns")),
+                None,
+                C::ViewColumns,
+                mode == ViewMode::Columns,
+            ),
+            checked_item(
+                lab("view_photos", t!("view.photos")),
+                Some("Ctrl+Shift+9"),
+                C::ViewPhotos,
+                mode == ViewMode::Photos,
+            ),
+        ];
+        if self.grouping_supported() {
+            children.push(MenuEntry::Separator);
+            children.push(self.group_submenu());
+        }
         MenuEntry::Submenu {
             label: label.into(),
             access,
             enabled: true,
             icon: None,
             glyph: None,
+            children,
+            shell: false,
+            lazy: None,
+            key: Some("view"),
+            pin: None,
+        }
+    }
+
+    /// Type grouping is independent from the current sort column.
+    fn group_submenu(&self) -> MenuEntry {
+        let column = self.group_column();
+        let label = t!("menu.group_by");
+        MenuEntry::Submenu {
+            label: label.into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            glyph: None,
             children: vec![
                 checked_item(
-                    lab("view_details", t!("menu.view_details")),
-                    Some("Ctrl+Shift+6"),
-                    C::ViewDetails,
-                    mode == ViewMode::Details,
-                ),
-                checked_item(
-                    lab("view_icons", t!("view.icons")),
+                    t!("menu.group_none"),
                     None,
-                    C::ViewIcons,
-                    mode == ViewMode::Icons,
+                    MenuCommand::GroupByType(false),
+                    column.is_none(),
                 ),
                 checked_item(
-                    lab("view_columns", t!("settings.view_columns")),
+                    t!("col.type"),
                     None,
-                    C::ViewColumns,
-                    mode == ViewMode::Columns,
-                ),
-                checked_item(
-                    lab("view_photos", t!("view.photos")),
-                    Some("Ctrl+Shift+9"),
-                    C::ViewPhotos,
-                    mode == ViewMode::Photos,
+                    MenuCommand::GroupByType(true),
+                    column == Some(arke_core::SortColumn::Type),
                 ),
             ],
             shell: false,
             lazy: None,
-            key: Some("view"),
+            key: Some("group_by"),
             pin: None,
         }
     }
@@ -1087,6 +1123,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             | C::ViewIcons
             | C::ViewColumns
             | C::ViewPhotos
+            | C::GroupByType(_)
             | C::SortBy(_)
             | C::SortDirection(_)
             | C::Refresh => Some("view"),

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::explorer::ViewMode;
-use crate::folder_views::{FolderView, FolderViewStore, MAX_FOLDERS};
+use crate::folder_views::{FolderView, FolderViewStore, GroupBy, MAX_FOLDERS};
 use crate::settings::SettingsStore;
 
 fn view_mode(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> ViewMode {
@@ -60,6 +60,7 @@ fn view_and_sort_are_remembered_per_folder(cx: &mut TestAppContext) {
     assert_eq!(
         remembered(cx, r"C:\a"),
         Some(FolderView {
+            group_by: GroupBy::Inherit,
             view: ViewMode::Icons,
             icons: crate::explorer::IconSize::LARGE,
             column: SortColumn::Size,
@@ -265,6 +266,7 @@ fn oldest_folder_is_forgotten_past_the_cap(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-2");
     go(&view, cx, r"C:\b");
     let icons = FolderView {
+        group_by: GroupBy::Inherit,
         view: ViewMode::Icons,
         icons: crate::explorer::IconSize::LARGE,
         column: SortColumn::Name,
@@ -297,6 +299,7 @@ fn folders_match_regardless_of_case_and_trailing_separators(cx: &mut TestAppCont
 
     // Recorded under an odd spelling, applied to the real one
     let columns = FolderView {
+        group_by: GroupBy::Inherit,
         view: ViewMode::Columns,
         icons: crate::explorer::IconSize::LARGE,
         column: SortColumn::Type,

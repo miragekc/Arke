@@ -36,9 +36,20 @@ const STARTUP_WAIT: Duration = Duration::from_millis(60);
 /// Written into the file so a later format can tell old files apart.
 const FILE_VERSION: u32 = 1;
 
+/// A folder's grouping override. Older folders inherit the existing global grouping switch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GroupBy {
+    #[default]
+    Inherit,
+    None,
+    Type,
+}
+
 /// What is remembered for one folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct FolderView {
+    pub(crate) group_by: GroupBy,
     pub(crate) view: ViewMode,
     /// Icon size, also kept while the folder shows another view (Ctrl+Shift+2 goes back to it).
     pub(crate) icons: IconSize,
@@ -102,6 +113,8 @@ pub(crate) enum FolderViewsError {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct StoredFolder {
     path: PathBuf,
+    #[serde(default)]
+    group_by: GroupBy,
     view: ViewMode,
     /// Missing in files from before icon sizes, or unknown: large icons, as it always was. Explorer's
     /// four sizes are stored by name, sizes in between (the slider) as pixels.
@@ -275,6 +288,7 @@ impl FolderViews {
                 .map(|s| StoredFolder {
                     path: s.path.clone(),
                     view: s.view.view,
+                    group_by: s.view.group_by,
                     icons: s.view.icons,
                     sort_by: SortBy::from_column(s.view.column),
                     descending: !s.view.ascending,
@@ -299,6 +313,7 @@ impl FolderViews {
                 &folder.path,
                 FolderView {
                     view: folder.view,
+                    group_by: folder.group_by,
                     icons: folder.icons,
                     column: folder.sort_by.column(),
                     ascending: !folder.descending,
@@ -541,6 +556,7 @@ mod tests {
     fn fv(view: ViewMode, column: SortColumn, ascending: bool) -> FolderView {
         FolderView {
             view,
+            group_by: GroupBy::Inherit,
             icons: IconSize::default(),
             column,
             ascending,
@@ -550,6 +566,26 @@ mod tests {
 
     fn icons() -> FolderView {
         fv(ViewMode::Icons, SortColumn::Name, true)
+    }
+
+    #[test]
+    fn type_grouping_is_remembered_independently() {
+        let mut views = FolderViews::default();
+        let grouped = FolderView {
+            group_by: GroupBy::Type,
+            ..icons()
+        };
+        let ungrouped = FolderView {
+            group_by: GroupBy::None,
+            ..icons()
+        };
+        views.insert(Path::new(r"C:\a"), grouped);
+        views.insert(Path::new(r"C:\b"), ungrouped);
+        let json = serde_json::to_vec(&views.to_file()).unwrap();
+        let parsed = parse(&json, Path::new("folder_views.json")).unwrap();
+        let restored = FolderViews::from_folders(parsed, MAX_FOLDERS);
+        assert_eq!(restored.peek(Path::new(r"C:\a")), Some(grouped));
+        assert_eq!(restored.peek(Path::new(r"C:\b")), Some(ungrouped));
     }
 
     /// Case, trailing separators, forward slashes, `.`/`..` and `\\?\` all reach the same folder.

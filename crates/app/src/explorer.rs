@@ -902,6 +902,8 @@ pub(crate) struct Explorer {
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
+    /// The current folder's independent grouping choice.
+    group_by: crate::folder_views::GroupBy,
     /// The display settings this pane follows (`on_settings_changed` keeps them).
     pub(crate) display: DisplayPrefs,
     /// Folders' localized names in this listing (#370).
@@ -1317,6 +1319,7 @@ impl Explorer {
             column_view: columns::ColumnView::new(),
             pending_drop: None,
             right_press: None,
+            group_by: crate::folder_views::GroupBy::default(),
             sections: groups::Sections::new(),
             resort: Resort::default(),
             hidden_count: 0,

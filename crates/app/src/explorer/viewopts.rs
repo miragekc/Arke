@@ -319,7 +319,12 @@ impl Explorer {
         let toggles: Vec<AnyElement> = choices
             .iter()
             .filter_map(|&choice| match choice {
-                Choice::Switch(switch) => Some(toggle_row(switch, &settings, mark(choice))),
+                Choice::Switch(switch) => {
+                    let local_group = (switch == ViewSwitch::GroupRows
+                        && self.group_by != crate::folder_views::GroupBy::Inherit)
+                        .then(|| (self.group_column().is_some(), cx.entity().downgrade()));
+                    Some(toggle_row(switch, &settings, mark(choice), local_group))
+                }
                 _ => None,
             })
             .collect();
@@ -550,7 +555,12 @@ fn density_block(density: Density, marks: [Mark; 3]) -> AnyElement {
 
 /// A switch row: label (and a one-line description), an optional shortcut, the switch.
 /// `(claim, ring)`: the keyboard is on the switch.
-fn toggle_row(switch: ViewSwitch, settings: &Settings, (claim, ring): Mark) -> AnyElement {
+fn toggle_row(
+    switch: ViewSwitch,
+    settings: &Settings,
+    (claim, ring): Mark,
+    local_group: Option<(bool, gpui::WeakEntity<Explorer>)>,
+) -> AnyElement {
     let (id, label, desc, shortcut) = match switch {
         ViewSwitch::GroupRows => ("vo-group-rows", t!("settings.group_rows"), None, None),
         ViewSwitch::DetailsTree => (
@@ -572,7 +582,28 @@ fn toggle_row(switch: ViewSwitch, settings: &Settings, (claim, ring): Mark) -> A
             None,
         ),
     };
-    let on = switch.on(settings);
+    let on = local_group
+        .as_ref()
+        .map_or_else(|| switch.on(settings), |(on, _)| *on);
+    let control = if let Some((_, this)) = local_group {
+        crate::components::Switch::new(id, on)
+            .claim(claim)
+            .on_toggle(move |on, _, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.set_group_by(
+                        if on {
+                            crate::folder_views::GroupBy::Type
+                        } else {
+                            crate::folder_views::GroupBy::None
+                        },
+                        cx,
+                    );
+                });
+            })
+            .into_any_element()
+    } else {
+        crate::workspace::flyout_switch(id, on, move |s| switch.flip(s), claim)
+    };
     // The switch is named after the row for screen readers (#322).
     let a11y = crate::a11y::active();
     let spoken = desc
@@ -608,12 +639,7 @@ fn toggle_row(switch: ViewSwitch, settings: &Settings, (claim, ring): Mark) -> A
                 })),
         )
         .children(shortcut.map(crate::components::Keycap::new))
-        .child(div().flex_none().child(crate::workspace::flyout_switch(
-            id,
-            on,
-            move |s| switch.flip(s),
-            claim,
-        )))
+        .child(div().flex_none().child(control))
         .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
         .into_any_element()
 }

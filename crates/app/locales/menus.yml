@@ -2444,3 +2444,26 @@ access.empty_bin:
   ru: "К"
   fr: "V"
   ko: "E"
+
+menu.group_by:
+  en: Group by
+  zh-TW: 群組依據
+  zh-CN: 分组依据
+  de: Gruppieren nach
+  es: Agrupar por
+  pt-BR: Agrupar por
+  ja: グループで表示
+  ru: "Группировка"
+  fr: "Regrouper par"
+  ko: "그룹화 기준"
+menu.group_none:
+  en: None
+  zh-TW: 無
+  zh-CN: 无
+  de: Keine
+  es: Ninguno
+  pt-BR: Nenhum
+  ja: なし
+  ru: "Нет"
+  fr: "Aucun"
+  ko: "없음"

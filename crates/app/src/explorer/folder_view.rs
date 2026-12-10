@@ -22,7 +22,7 @@ use arke_core::{NavKind, SortColumn, SortSpec};
 use gpui::{Context, Entity};
 
 use super::{Explorer, IconSize, ViewMode};
-use crate::folder_views::{FolderView, FolderViewStore, folder_key};
+use crate::folder_views::{FolderView, FolderViewStore, GroupBy, folder_key};
 use crate::shell::{KnownFolder, PlaceKind};
 
 /// What a tab showed before a navigation applied the target's view, to put back if the target
@@ -30,6 +30,7 @@ use crate::shell::{KnownFolder, PlaceKind};
 #[derive(Clone, Copy, Debug)]
 struct Before {
     sort: SortSpec,
+    group_by: GroupBy,
     view: ViewMode,
     icons: IconSize,
     applied: bool,
@@ -142,6 +143,7 @@ impl Explorer {
             .and_then(|p| p.folder_view.before)
             .unwrap_or(Before {
                 sort: self.sort,
+                group_by: self.group_by,
                 view: self.view_mode,
                 icons: self.icons.size,
                 applied: self.folder_view.applied,
@@ -168,6 +170,7 @@ impl Explorer {
         // Only the field: the listing about to be requested comes sorted this way, and the folder
         // being left shouldn't be re-sorted for the moment it stays on screen.
         self.sort = sort;
+        self.group_by = remembered.map_or(GroupBy::Inherit, |v| v.group_by);
         self.set_icon_size(remembered.map_or(self.folder_view.defaults.2, |v| v.icons));
         self.set_view_mode(view, cx);
     }
@@ -230,8 +233,10 @@ impl Explorer {
             self.folder_view.applied = before.applied;
             self.folder_view.downloads = before.downloads;
             self.sort = before.sort;
+            self.group_by = before.group_by;
             self.set_icon_size(before.icons);
             self.set_view_mode(before.view, cx);
+            self.ensure_sorted(cx);
         }
     }
 
@@ -253,6 +258,7 @@ impl Explorer {
         self.folder_view.downloads = false;
         let view = FolderView {
             view: self.view_mode,
+            group_by: self.group_by,
             icons: self.icons.size,
             column: self.sort.column,
             ascending: self.sort.ascending,
@@ -292,6 +298,8 @@ impl Explorer {
             self.folder_view.resets = resets;
             if self.folder_view.applied {
                 self.folder_view.applied = false;
+                self.group_by = GroupBy::Inherit;
+                self.reset_collapsed_groups();
                 let here = self.display_path().map(Path::to_path_buf);
                 let (sort, view) = here.as_deref().map_or(
                     (self.folder_view.defaults.0, self.folder_view.defaults.1),
@@ -314,6 +322,8 @@ impl Explorer {
                     self.folder_view.applied = true;
                     self.folder_view.downloads = false;
                     let sort = self.spec_of(view);
+                    self.group_by = view.group_by;
+                    self.reset_collapsed_groups();
                     self.show_view(sort, view.view, view.icons, cx);
                 } else {
                     self.apply_downloads_default(cx);
@@ -366,6 +376,7 @@ impl Explorer {
         }
         self.set_icon_size(icons);
         self.set_view_mode(view, cx);
+        self.ensure_sorted(cx);
         cx.notify();
     }
 }

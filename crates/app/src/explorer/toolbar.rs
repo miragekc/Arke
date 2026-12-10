@@ -617,6 +617,18 @@ impl Explorer {
             // The arrows move it.
             Choice::IconSize => {}
             Choice::Density(density) => change(cx, |s| s.density = density),
+            Choice::Switch(ViewSwitch::GroupRows)
+                if self.group_by != crate::folder_views::GroupBy::Inherit =>
+            {
+                self.set_group_by(
+                    if self.group_column().is_some() {
+                        crate::folder_views::GroupBy::None
+                    } else {
+                        crate::folder_views::GroupBy::Type
+                    },
+                    cx,
+                );
+            }
             Choice::Switch(switch) => change(cx, |s| switch.flip(s)),
         }
     }

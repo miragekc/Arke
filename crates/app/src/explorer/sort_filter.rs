@@ -51,15 +51,24 @@ impl Explorer {
     /// grouped by a date with folders kept apart, so folders go into their date's section (#286).
     pub(crate) fn list_sort(&self) -> SortSpec {
         // The photo wall has no sections: its timeline runs over the list instead (#289).
-        let grouped = self.display.group_rows
-            && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos);
+        use arke_core::sort::SectionOrder;
+        let sections = if self.type_grouping() {
+            Some(SectionOrder::Type)
+        } else if self.group_by == crate::folder_views::GroupBy::Inherit
+            && self.display.group_rows
+            && self.grouping_supported()
+        {
+            Some(SectionOrder::Date(groups::day_buckets(
+                self.services.shell.as_ref(),
+            )))
+        } else {
+            None
+        };
         let spec = SortSpec {
-            sections: grouped.then(|| {
-                arke_core::sort::SectionOrder::Date(groups::day_buckets(self.services.shell.as_ref()))
-            }),
+            sections,
             ..self.sort
         };
-        if spec.date_sections().is_some() {
+        if spec.type_sections() || spec.date_sections().is_some() {
             spec
         } else {
             self.sort
@@ -93,9 +102,7 @@ impl Explorer {
             .sizes
             .filter(|o| (o.0, o.1) == (model.generation, model.version))
             .map(|o| o.2);
-        let want_type = self
-            .sort
-            .uses(SortColumn::Type)
+        let want_type = (self.type_grouping() || self.sort.uses(SortColumn::Type))
             .then(arke_core::format::type_names_version);
         // Picture sizes: only once every header is read, so the rows reorder once and don't jump
         // as the sizes come in (`explorer/dimensions.rs`).
